@@ -1,0 +1,23 @@
+{
+  "description": "Installed real prior-project wheel in fresh virtualenv",
+  "details": {
+    "cases": [
+      {
+        "argv": [
+          "continuumridgelab",
+          "--version"
+        ],
+        "exit": 0,
+        "ok": true
+      },
+      {
+        "argv": [
+          "continuumridgelab",
+          "--invalid-option"
+        ],
+        "exit": 2,
+        "ok": true
+      }
+    ]
+  }
+}

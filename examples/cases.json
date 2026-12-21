@@ -1,0 +1,17 @@
+[
+  {
+    "argv": [
+      "continuumridgelab",
+      "--version"
+    ],
+    "exit": 0,
+    "stdout_contains": "0.1.0"
+  },
+  {
+    "argv": [
+      "continuumridgelab",
+      "--invalid-option"
+    ],
+    "exit": 2
+  }
+]

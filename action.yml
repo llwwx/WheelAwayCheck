@@ -1,0 +1,17 @@
+name: WheelAwayCheck
+description: Smoke test an installed wheel from a fresh environment
+inputs:
+  wheel:
+    description: Path of trusted wheel
+    required: true
+  cases:
+    description: Path of JSON cases
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        SMOKE_WHEEL: ${{ inputs.wheel }}
+        SMOKE_CASES: ${{ inputs.cases }}
+      run: python "$GITHUB_ACTION_PATH/wheelawaycheck.py" "$SMOKE_WHEEL" --cases "$SMOKE_CASES"
