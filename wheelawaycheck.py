@@ -1,18 +1,84 @@
 import argparse
+import configparser
 import json
 import os
 import subprocess
 import tempfile
 import venv
-from pathlib import Path
+import zipfile
+from pathlib import Path, PurePosixPath
+
+
+def _entry_points(wheel):
+    """Only entries declared by the target wheel count as smoke-test commands."""
+    try:
+        with zipfile.ZipFile(wheel) as z:
+            names = [
+                name
+                for name in z.namelist()
+                if len(PurePosixPath(name).parts) == 2
+                and PurePosixPath(name).parts[0].endswith(".dist-info")
+                and PurePosixPath(name).name == "entry_points.txt"
+            ]
+            if len(names) != 1:
+                raise ValueError("wheel must contain one entry_points.txt")
+            metadata = configparser.ConfigParser(interpolation=None)
+            metadata.optionxform = str
+            metadata.read_string(z.read(names[0]).decode("utf8"))
+            if metadata.defaults():
+                raise ValueError("wheel entry point defaults are not supported")
+    except (zipfile.BadZipFile, configparser.Error, UnicodeError) as exc:
+        raise ValueError("invalid wheel entry point metadata") from exc
+    return {
+        key
+        for section in ("console_scripts", "gui_scripts")
+        if metadata.has_section(section)
+        for key in metadata[section]
+    }
+
+
+def _validate_cases(cases, entry_points):
+    if not isinstance(cases, list) or not cases:
+        raise ValueError("nonempty cases")
+    for index, c in enumerate(cases):
+        if not isinstance(c, dict):
+            raise ValueError(f"case {index}: object required")
+        args = c.get("argv")
+        expected = c.get("exit")
+        if (
+            not isinstance(args, list)
+            or not args
+            or any(not isinstance(x, str) or "\0" in x for x in args)
+            or not args[0].replace("-", "").replace("_", "").isalnum()
+            or type(expected) is not int
+            or not isinstance(c.get("stdout_contains", ""), str)
+        ):
+            raise ValueError(f"case {index}: invalid argv, exit or stdout_contains")
+        if args[0] not in entry_points:
+            raise ValueError(f"case {index}: not an entry point declared by wheel: {args[0]}")
+
+
+def _child_env(bins):
+    # Do not allow host Python or pip configuration to redirect the install
+    # or contaminate import resolution in the environment being tested.
+    clean = {k: v for k, v in os.environ.items() if not k.upper().startswith(("PYTHON", "PIP_"))}
+    clean.update(
+        PYTHONUTF8="1",
+        PYTHONIOENCODING="utf-8",
+        PYTHONNOUSERSITE="1",
+        PIP_NO_INDEX="1",
+        PIP_CONFIG_FILE=os.devnull,
+        PIP_DISABLE_PIP_VERSION_CHECK="1",
+    )
+    clean["PATH"] = str(bins) + os.pathsep + clean.get("PATH", "")
+    return clean
 
 
 def run(wheel, cases):
     wheel = Path(wheel).resolve()
     if wheel.suffix != ".whl" or not wheel.is_file():
         raise ValueError("wheel file required")
-    if not isinstance(cases, list) or not cases:
-        raise ValueError("nonempty cases")
+    _validate_cases(cases, _entry_points(wheel))
     with tempfile.TemporaryDirectory() as d:
         root = Path(d)
         env = root / "venv"
@@ -21,10 +87,7 @@ def run(wheel, cases):
         py = bins / ("python.exe" if os.name == "nt" else "python")
         work = root / "foreign"
         work.mkdir()
-        clean = dict(os.environ)
-        clean.pop("PYTHONPATH", None)
-        clean["PIP_NO_INDEX"] = "1"
-        clean["PATH"] = str(bins) + os.pathsep + clean.get("PATH", "")
+        clean = _child_env(bins)
         subprocess.run(
             [str(py), "-m", "pip", "install", "--no-index", "--no-deps", str(wheel)],
             cwd=work,
@@ -37,14 +100,6 @@ def run(wheel, cases):
         for c in cases:
             args = c["argv"]
             expected = c["exit"]
-            if (
-                not isinstance(args, list)
-                or not args
-                or any(not isinstance(x, str) for x in args)
-                or not args[0].replace("-", "").replace("_", "").isalnum()
-                or type(expected) is not int
-            ):
-                raise ValueError("invalid case")
             executable = bins / (args[0] + (".exe" if os.name == "nt" else ""))
             if not executable.is_file():
                 raise ValueError("entry point absent: " + args[0])
