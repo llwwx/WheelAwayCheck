@@ -1,5 +1,7 @@
 # WheelAwayCheck
 
+[![CI](https://github.com/llwwx/WheelAwayCheck/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/llwwx/WheelAwayCheck/actions/workflows/ci.yml)
+
 > Test a built wheel in a fresh venv and foreign working directory.
 
 ![Actual verification receipt](assets/demo.svg)
