@@ -124,16 +124,56 @@ def run(wheel, cases):
         return results
 
 
+def _unique_object(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError(f"duplicate JSON key: {key}")
+        obj[key] = value
+    return obj
+
+
+def _finite_number(token):
+    import math
+
+    value = float(token)
+    if not math.isfinite(value):
+        raise ValueError("nonfinite JSON number")
+    return value
+
+
+def _read_json(text):
+    import json
+
+    return json.loads(
+        text,
+        object_pairs_hook=_unique_object,
+        parse_constant=_finite_number,
+        parse_float=_finite_number,
+    )
+
+
 def main(argv=None):
-    a = argparse.ArgumentParser()
+    a = argparse.ArgumentParser(
+        description="Test a built wheel in a fresh venv and foreign working directory."
+    )
+    a.add_argument("--version", action="version", version="wheelawaycheck 0.1.0")
     a.add_argument("wheel", type=Path)
     a.add_argument("--cases", type=Path, required=True)
+    output = a.add_mutually_exclusive_group()
+    output.add_argument("--json", action="store_true", help="Print full JSON (default)")
+    output.add_argument("--summary", action="store_true", help="Print only a one-line summary")
     ns = a.parse_args(argv)
     try:
-        r = run(ns.wheel, json.loads(ns.cases.read_text(encoding="utf8")))
-        print(json.dumps(r, indent=2))
-        return 0 if all(x["ok"] for x in r) else 1
-    except (ValueError, OSError, subprocess.SubprocessError) as e:
+        r = run(ns.wheel, _read_json(ns.cases.read_text(encoding="utf8")))
+        matched = sum(x["ok"] for x in r)
+        if ns.summary:
+            verdict = "PASS" if matched == len(r) else "REVIEW"
+            print(f"{verdict}  matched={matched}  total={len(r)}")
+        else:
+            print(json.dumps(r, indent=2))
+        return 0 if matched == len(r) else 1
+    except (ValueError, OSError, RecursionError, subprocess.SubprocessError) as e:
         print("error:", e)
         return 2
 

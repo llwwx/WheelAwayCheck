@@ -1,88 +1,63 @@
+<p align="center">
+  <img src="assets/banner.svg" alt="WheelAwayCheck · Packaging  /  Wheel smoke tests" width="960">
+</p>
+
 <h1 align="center">WheelAwayCheck</h1>
 
-<p align="center"><strong>A wheel isn't ready until its installed commands work.</strong></p>
+<p align="center"><strong>Can the installed command run outside the checkout?</strong></p>
 
-<p align="center">
-  <a href="https://github.com/llwwx/WheelAwayCheck/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/llwwx/WheelAwayCheck/actions/workflows/ci.yml/badge.svg?branch=main"></a>
-  <img alt="Python 3.11+" src="https://img.shields.io/badge/Python-3.11%2B-3776AB">
-  <a href="LICENSE"><img alt="License: 0BSD" src="https://img.shields.io/badge/License-0BSD-27A07D"></a>
-</p>
+<p align="center"><img src="assets/badges.svg" alt="Python 3.11+ · Dependencies 0 · Version 0.1.0 · Ruff 0.17.8 · License 0BSD" width="629"></p>
 
 <p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="examples/">Examples</a> · <a href="tests/">Tests</a></p>
 
-<p align="center"><img src="assets/demo.svg" alt="Actual local verification results" width="850"></p>
+[Quick start](#quick-start) · [Integration](#integration) · [Data contract](#data-contract) · [CLI reference](#cli-reference) · [Scope and limits](#scope-and-limits) · [Development and verification](#development-and-verification)
 
-## Install
+## Why WheelAwayCheck?
 
-Requires Python 3.11+. Install from source:
+Use WheelAwayCheck to test its own wheel. The first case expects a version response. The second intentionally passes an invalid option and expects exit `2`. Both cases succeed when their actual exits match.
 
-```bash
-git clone https://github.com/llwwx/WheelAwayCheck.git
-cd WheelAwayCheck
-python -m pip install .
-```
+- A command imports code available only in the source directory.
+- A packaging edit drops the declared console entry.
+- The process exits zero but omits the text promised to downstream scripts.
 
-## Why test away from the checkout?
-
-A command that works beside the source tree can still fail after release: undeclared entry points, missing packaged code and accidental local imports may go unnoticed. WheelAwayCheck installs a **built wheel** into a fresh virtual environment, then invokes its declared commands from a foreign working directory.
-
-| Check | Evidence |
-| --- | --- |
-| Target wheel install | Offline, no dependencies installed |
-| Declared commands | Only console/gui entry points belonging to the wheel |
-| Real subprocess | Exit code, stdout and stderr captured |
-| Clean environment | Removes inherited Python/pip settings that could mask packaging errors |
+![An expected command error can pass a smoke test](assets/concept.svg)
 
 ## Quick start
 
-Try the checker against its own wheel. After installing from source above, build the wheel:
+From the repository root, use Python 3.11+ · standard library only.
+
+The demonstration also runs [a deliberately wrong expectation](examples/mismatch.json). It expects `1` for a command that returns `0`, so the checker exits `1`.
 
 ```bash
+python -m pip install .
 python -m pip install build
 python -m build
+wheelawaycheck dist/wheelawaycheck-0.1.0-py3-none-any.whl --cases examples/self-test.json --summary
 ```
 
-Save this JSON as `cases.json`:
+![Recorded CLI output and exit codes for WheelAwayCheck](assets/demo.svg)
 
-```json
-[
-  {"argv": ["wheelawaycheck", "--help"], "exit": 0, "stdout_contains": "--cases"},
-  {"argv": ["wheelawaycheck", "--invalid-option"], "exit": 2}
-]
+See the [integration receipt](examples/integration-receipt.json) for the original example.
+
+## Integration
+
+Validate every case against console or GUI entries in the target wheel before installation. Create a temporary venv, install the wheel with `--no-index --no-deps`, clear inherited Python and pip settings, then run each entry from a separate working directory. Compare exit codes and optional stdout text.
+
+```python
+from pathlib import Path
+from wheelawaycheck import run
+import json
+
+wheel = next(Path("dist").glob("wheelawaycheck-*.whl"))
+cases = json.loads(Path("examples/self-test.json").read_text(encoding="utf-8"))
+rows = run(wheel, cases)
+assert [r["exit"] for r in rows] == [0, 2]
+assert all(r["ok"] for r in rows)
 ```
 
-Run the checker (use the actual wheel name in `dist/` if the project version changes):
+The [self-test](examples/self-test.json) uses this checkout. The [older cases](examples/cases.json) refer to a separate wheel. Run `python wheelawaycheck.py dist/wheelawaycheck-0.1.0-py3-none-any.whl --cases examples/mismatch.json` to see an intentional mismatch.
 
-```bash
-wheelawaycheck dist/wheelawaycheck-0.1.0-py3-none-any.whl --cases cases.json
-```
-
-The JSON report includes these fields for each executed case (abridged output):
-
-```json
-[
-  {"argv": ["wheelawaycheck", "--help"], "exit": 0, "ok": true},
-  {"argv": ["wheelawaycheck", "--invalid-option"], "exit": 2, "ok": true}
-]
-```
-
-Both cases pass because the actual exits match the expected values. The unabridged output also contains `stdout` and `stderr`.
-
-## For your own package
-
-Build your wheel, then create a JSON array of cases:
-
-| Field | Required | Meaning |
-| --- | --- | --- |
-| `argv` | Yes | List of strings; first item is a console/gui entry declared by the wheel |
-| `exit` | Yes | Expected integer exit code |
-| `stdout_contains` | No | String required to occur in stdout |
-
-All cases are validated before installation. Invoking Python or pip already present in the virtual environment is not considered evidence of your target wheel's successful installation.
-
-### GitHub Actions
-
-The [composite action](action.yml) invokes the checker from your own workflow after Python setup and wheel building. Replace the example wheel path and reviewed commit with your built filename and a reviewed, immutable WheelAwayCheck commit:
+For another project use the [composite action](action.yml) after Python setup and the wheel build. Pin a reviewed revision and adjust both input paths.
 
 ```yaml
 - uses: llwwx/WheelAwayCheck@2d89ace68f8a6a275d1d7fdb1e8dd999521e7832
@@ -91,28 +66,81 @@ The [composite action](action.yml) invokes the checker from your own workflow af
     cases: cases.json
 ```
 
-If using a checkout of the source instead, run `python wheelawaycheck.py <wheel> --cases cases.json`. Pin action revisions before use.
+After installation, add this step to your workflow.
 
-## Exit codes and limitations
+```yaml
+- name: Test the built wheel from a fresh directory
+  run: python tools/check_release.py
+```
+
+## Data contract
+
+| Field | Contract |
+|---|---|
+| `wheel` | A local trusted wheel with one entry point metadata file. |
+| `argv` | A nonempty string array. The first value names an entry declared by this wheel. |
+| `exit, stdout_contains` | Required integer exit status and optional substring of standard output. |
+| `results` | Each row records `argv`, actual `exit`, Boolean `ok`, `stdout` and `stderr`. |
+
+```json
+[
+  {
+    "argv": [
+      "wheelawaycheck",
+      "--version"
+    ],
+    "exit": 0,
+    "stdout_contains": "0.1.0"
+  },
+  {
+    "argv": [
+      "wheelawaycheck",
+      "--invalid-option"
+    ],
+    "exit": 2
+  }
+]
+```
+
+## CLI reference
+
+| Argument | Behavior |
+|---|---|
+| `wheel` | Path to a trusted wheel. |
+| `--cases FILE` | Required nonempty array of JSON cases. |
+| `--summary` | Show passing and total case counts. |
+| `--json` | Show every result. This is the default. |
+| `--version` | Show the release version. |
+| `-h, --help` | List options and usage. |
 
 | Exit | Meaning |
-| --- | --- |
-| 0 | Every case meets its expected result |
-| 1 | At least one executed case fails its expectation |
-| 2 | Invalid input, missing entry point, install or execution error |
+|---|---|
+| `0` | Every case met its expectation. |
+| `1` | At least one executed case differed. |
+| `2` | Bad arguments, invalid metadata, installation or execution failure. |
 
-The target wheel is installed with `--no-index --no-deps`; dependencies are intentionally not downloaded. Packages that need third-party runtime dependencies require an explicit dependency-aware integration workflow. Each executable must resolve within the fresh environment's bin/Scripts directory, with subprocess time limits. Use only trusted wheels and arguments: package code really executes, so this is not a sandbox for untrusted code.
+## Scope and limits
 
-The [real prior-project wheel cases](examples/cases.json) and [integration receipt](examples/integration-receipt.json) are retained as historical verification examples, not installable artifacts bundled with this repo.
+Only run trusted wheels and arguments. The checker executes package code and cannot isolate hostile code. It installs no third-party dependencies. Installation has a 120-second timeout and each case has 30 seconds. Review captured output before sharing logs.
 
 ## Development and verification
 
+Use a fresh environment and a clean `dist/` directory. [CI](.github/workflows/ci.yml) covers Python 3.11 and 3.12 on Linux, Windows and macOS.
+
 ```bash
-python -m unittest discover -s tests -v
-python -m pip install build
+python -m pip install build "ruff==0.17.8"
+ruff check .
+ruff format --check .
 python -m build
+python -m pip install dist/*.whl
+python -m unittest discover -s tests -v
+python tools/check_release.py
 ```
 
-[GitHub Actions](https://github.com/llwwx/WheelAwayCheck/actions/workflows/ci.yml) checks builds and tests on Linux, Windows, and macOS. See [Contributing](CONTRIBUTING.md), [Changelog](CHANGELOG.md), and the [0BSD license](LICENSE).
+The wheel wildcard above uses Bash. In PowerShell pass the full path to the built wheel.
 
-Issues with reproducible counterexamples are welcome; please do not share private datasets, keys, or sensitive artifacts.
+[Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [GitHub Actions](https://github.com/llwwx/WheelAwayCheck/actions/workflows/ci.yml)
+
+## License
+
+[0BSD](LICENSE)

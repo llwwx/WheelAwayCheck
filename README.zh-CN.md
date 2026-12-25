@@ -1,88 +1,63 @@
+<p align="center">
+  <img src="assets/banner.zh-CN.svg" alt="WheelAwayCheck · 打包  /  Wheel 冒烟测试" width="960">
+</p>
+
 <h1 align="center">WheelAwayCheck</h1>
 
-<p align="center"><strong>离开源码目录，验证 wheel 的真实安装入口。</strong></p>
+<p align="center"><strong>离开源码目录，安装后的命令还能运行吗？</strong></p>
 
-<p align="center">
-  <a href="https://github.com/llwwx/WheelAwayCheck/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/llwwx/WheelAwayCheck/actions/workflows/ci.yml/badge.svg?branch=main"></a>
-  <img alt="Python 3.11+" src="https://img.shields.io/badge/Python-3.11%2B-3776AB">
-  <a href="LICENSE"><img alt="License: 0BSD" src="https://img.shields.io/badge/License-0BSD-27A07D"></a>
-</p>
+<p align="center"><img src="assets/badges.zh-CN.svg" alt="Python 3.11+ · 运行依赖 0 · 版本 0.1.0 · Ruff 0.17.8 · 许可 0BSD" width="537"></p>
 
 <p align="center"><a href="README.md">English</a> · <strong>简体中文</strong> · <a href="examples/">示例</a> · <a href="tests/">测试</a></p>
 
-<p align="center"><img src="assets/demo.svg" alt="真实本地验证结果" width="850"></p>
+[快速开始](#快速开始) · [集成方式](#集成方式) · [输入与输出](#输入与输出) · [命令行参考](#命令行参考) · [适用范围与限制](#适用范围与限制) · [开发与验证](#开发与验证)
 
-## 安装
+## 为什么使用 WheelAwayCheck
 
-需要 Python 3.11+；从源码安装：
+用 WheelAwayCheck 检查它自己的 wheel。第一项要求返回版本号，第二项故意传入无效参数并期望退出码 `2`。两次实际退出码都符合约定时，整组检查就通过。
 
-```bash
-git clone https://github.com/llwwx/WheelAwayCheck.git
-cd WheelAwayCheck
-python -m pip install .
-```
+- 命令导入了只存在于源码目录中的模块。
+- 打包配置变更后，声明的命令行入口消失。
+- 进程以零退出，却没有输出下游脚本要求的文本。
 
-## 为什么必须脱离源码目录测试？
-
-程序在源码目录旁运行正常，不代表打包后同样可用。入口点遗漏、模块未打入 wheel、意外从源码目录导入等问题往往直到发布才出现。WheelAwayCheck 将**构建后的 wheel** 安装到全新的虚拟环境，再切换至无关目录运行其声明的命令。
-
-| 验证项 | 证据 |
-| --- | --- |
-| wheel 安装 | 离线安装，不安装额外依赖 |
-| 正确入口 | 仅允许目标 wheel 声明的 console/gui 入口 |
-| 真实进程 | 记录退出码、标准输出和标准错误 |
-| 环境隔离 | 清理可能掩盖打包错误的 Python/pip 环境设置 |
+![符合预期的命令错误也算通过](assets/concept.zh-CN.svg)
 
 ## 快速开始
 
-源码安装后，可以先用工具检验它自己的 wheel：
+在仓库根目录运行，使用 Python 3.11+ · 仅需标准库。
+
+演示还运行了[故意填错预期值的用例](examples/mismatch.json)。预期值是 `1`，命令实际返回 `0`，因此检查器退出 `1`。
 
 ```bash
+python -m pip install .
 python -m pip install build
 python -m build
+wheelawaycheck dist/wheelawaycheck-0.1.0-py3-none-any.whl --cases examples/self-test.json --summary
 ```
 
-将以下 JSON 保存为 `cases.json`：
+![实测命令行输出与退出码 · WheelAwayCheck](assets/demo.zh-CN.svg)
 
-```json
-[
-  {"argv": ["wheelawaycheck", "--help"], "exit": 0, "stdout_contains": "--cases"},
-  {"argv": ["wheelawaycheck", "--invalid-option"], "exit": 2}
-]
+原始示例见[集成记录](examples/integration-receipt.json)。
+
+## 集成方式
+
+在安装前依据目标 wheel 声明的控制台或 GUI 入口检查全部用例。新建临时环境，使用 `--no-index --no-deps` 安装，清理继承的 Python 与 pip 配置，再在单独工作目录中调用入口。逐项比较退出码与可选的标准输出片段。
+
+```python
+from pathlib import Path
+from wheelawaycheck import run
+import json
+
+wheel = next(Path("dist").glob("wheelawaycheck-*.whl"))
+cases = json.loads(Path("examples/self-test.json").read_text(encoding="utf-8"))
+rows = run(wheel, cases)
+assert [r["exit"] for r in rows] == [0, 2]
+assert all(r["ok"] for r in rows)
 ```
 
-执行检查。若项目版本变化，请使用 `dist/` 中的实际 wheel 文件名：
+[自测](examples/self-test.json) 使用本项目的 wheel，[旧版用例](examples/cases.json) 依赖另一个项目的 wheel。可运行 `python wheelawaycheck.py dist/wheelawaycheck-0.1.0-py3-none-any.whl --cases examples/mismatch.json` 查看故意设置的预期偏差。
 
-```bash
-wheelawaycheck dist/wheelawaycheck-0.1.0-py3-none-any.whl --cases cases.json
-```
-
-每项检查输出如下字段（节选）：
-
-```json
-[
-  {"argv": ["wheelawaycheck", "--help"], "exit": 0, "ok": true},
-  {"argv": ["wheelawaycheck", "--invalid-option"], "exit": 2, "ok": true}
-]
-```
-
-两项均通过，因为实际退出码均符合预期。完整输出另外包含 `stdout` 与 `stderr`。
-
-## 接入你的 Python 项目
-
-构建项目 wheel，再编写 JSON 数组形式的测试用例：
-
-| 字段 | 是否必需 | 含义 |
-| --- | --- | --- |
-| `argv` | 是 | 字符串列表，第一项为该 wheel 声明的 console/gui 命令 |
-| `exit` | 是 | 预期整数退出码 |
-| `stdout_contains` | 否 | 标准输出应包含的文本 |
-
-安装前先校验全部用例。不会把虚拟环境自带的 Python 或 pip 当成目标 wheel 入口正确的证据。
-
-### GitHub Actions 集成
-
-在工作流中完成 Python 配置和 wheel 构建后，可使用该项目的[复合 Action](action.yml)。将示例文件名替换为实际 wheel，并将提交号改为经过核验的固定 commit SHA：
+其他项目可以在配置 Python 并构建 wheel 后使用[组合动作](action.yml)。请固定审阅过的版本并调整两个输入路径。
 
 ```yaml
 - uses: llwwx/WheelAwayCheck@2d89ace68f8a6a275d1d7fdb1e8dd999521e7832
@@ -91,28 +66,81 @@ wheelawaycheck dist/wheelawaycheck-0.1.0-py3-none-any.whl --cases cases.json
     cases: cases.json
 ```
 
-也可以检出工具源码后，运行 `python wheelawaycheck.py <wheel> --cases cases.json`。建议始终固定所用 Action 版本。
+安装完成后，可在工作流中加入这一步。
 
-## 退出码与适用边界
+```yaml
+- name: Test the built wheel from a fresh directory
+  run: python tools/check_release.py
+```
+
+## 输入与输出
+
+| 字段 | 约束与含义 |
+|---|---|
+| `wheel` | 可信的本地 wheel，含唯一入口元数据文件。 |
+| `argv` | 非空字符串列表，第一项必须是这个 wheel 声明的入口名。 |
+| `exit, stdout_contains` | 必填整数退出码，以及可选的标准输出子串。 |
+| `results` | 每项记录 `argv`、实际退出码 `exit`、布尔值 `ok`、`stdout` 和 `stderr`。 |
+
+```json
+[
+  {
+    "argv": [
+      "wheelawaycheck",
+      "--version"
+    ],
+    "exit": 0,
+    "stdout_contains": "0.1.0"
+  },
+  {
+    "argv": [
+      "wheelawaycheck",
+      "--invalid-option"
+    ],
+    "exit": 2
+  }
+]
+```
+
+## 命令行参考
+
+| 参数 | 作用 |
+|---|---|
+| `wheel` | 可信 wheel 的路径。 |
+| `--cases FILE` | 必填，JSON 文件中须有非空用例数组。 |
+| `--summary` | 显示通过数与总数。 |
+| `--json` | 显示每条结果，默认为该格式。 |
+| `--version` | 显示版本号。 |
+| `-h, --help` | 查看参数和用法。 |
 
 | 退出码 | 含义 |
-| --- | --- |
-| 0 | 所有用例均符合预期 |
-| 1 | 至少一个真实执行用例与预期不同 |
-| 2 | 输入无效、入口不存在、安装或执行错误 |
+|---|---|
+| `0` | 全部符合预期。 |
+| `1` | 至少一项执行结果不符合预期。 |
+| `2` | 参数或元数据错误，或安装及执行失败。 |
 
-工具使用 `--no-index --no-deps` 安装目标 wheel，有意不下载依赖。依赖额外第三方库的项目应另建能管理依赖的集成测试流程。可执行文件必须来自新环境的 bin/Scripts 目录，并设有子进程超时。可信 wheel 和可信参数是使用前提，因为真实包代码会被执行；它不是不可信代码沙箱。
+## 适用范围与限制
 
-[前序真实项目 wheel 的测试用例](examples/cases.json)和[集成验证记录](examples/integration-receipt.json)用于展示历史验证结果，该 wheel 未随本仓库分发。
+仅使用可信 wheel 和参数。检查器会执行软件包代码，无法隔离恶意代码。不会安装第三方依赖。安装限时 120 秒，每个用例限时 30 秒，分享前请检查日志内容。
 
 ## 开发与验证
 
+请在独立环境中运行，并确保 `dist/` 为空。[CI](.github/workflows/ci.yml) 覆盖 Linux、Windows 和 macOS 上的 Python 3.11、3.12。
+
 ```bash
-python -m unittest discover -s tests -v
-python -m pip install build
+python -m pip install build "ruff==0.17.8"
+ruff check .
+ruff format --check .
 python -m build
+python -m pip install dist/*.whl
+python -m unittest discover -s tests -v
+python tools/check_release.py
 ```
 
-[GitHub Actions](https://github.com/llwwx/WheelAwayCheck/actions/workflows/ci.yml) 验证 Linux、Windows、macOS 上的构建与测试。查看[贡献指南](CONTRIBUTING.md)、[更新记录](CHANGELOG.md)及[开源许可证](LICENSE)。
+上面的 wheel 通配符适用于 Bash。在 PowerShell 中请填写生成的 wheel 文件完整路径。
 
-欢迎提交可独立复现的缺陷与最小测试样例；请勿附带私有数据、密钥或敏感工件。
+[贡献说明](CONTRIBUTING.md) · [变更记录](CHANGELOG.md) · [GitHub Actions](https://github.com/llwwx/WheelAwayCheck/actions/workflows/ci.yml)
+
+## 许可证
+
+[0BSD](LICENSE)
