@@ -1,18 +1,12 @@
-<p align="center">
-  <img src="assets/banner.zh-CN.svg" alt="WheelAwayCheck · 打包  /  Wheel 冒烟测试" width="960">
-</p>
+<p align="center"><a href="README.md">English</a> · <strong>简体中文</strong> · <a href="examples/">示例</a> · <a href="tests/">测试</a></p>
+
+<p align="center"><img src="assets/banner.zh-CN.svg" alt="构建出的 wheel 在全新的临时环境中安装，不安装依赖。" width="960"></p>
 
 <h1 align="center">WheelAwayCheck</h1>
 
-<p align="center"><strong>离开源码目录，安装后的命令还能运行吗？</strong></p>
+<p align="center"><strong>实测安装后的命令和用户应当看到的报错。</strong></p>
 
-<p align="center"><img src="assets/badges.zh-CN.svg" alt="Python 3.11+ · 运行依赖 0 · 版本 0.1.0 · Ruff 0.17.8 · 许可 0BSD" width="537"></p>
-
-<p align="center"><a href="README.md">English</a> · <strong>简体中文</strong> · <a href="examples/">示例</a> · <a href="tests/">测试</a></p>
-
-[快速开始](#快速开始) · [集成方式](#集成方式) · [输入与输出](#输入与输出) · [命令行参考](#命令行参考) · [适用范围与限制](#适用范围与限制) · [开发与验证](#开发与验证)
-
-**一分钟自测，需安装 `build`** · 在全新环境中核验版本输出和命令行错误。[第二个用例](examples/diagnostics.json) 同时要求退出码为 `2`，且标准错误中提到 `--cases`。
+**一分钟自测，需安装 `build`** · 在全新临时环境中核验版本输出。[第二个用例](examples/diagnostics.json) 要求命令退出 `2` 且标准错误中提到 `--cases`，两项都符合才通过。
 
 ```bash
 python -m build
@@ -25,6 +19,10 @@ PASS  matched=2  total=2
 
 最后一行是检查结果。只运行可信 wheel。临时环境只安装目标 wheel，不安装其依赖。
 
+<p align="center"><img src="assets/badges.zh-CN.svg" alt="Python 3.11+ · 运行依赖 0 · 版本 0.1.0 · Ruff 0.17.8 · 许可 0BSD" width="531"></p>
+
+[快速开始](#快速开始) · [集成方式](#集成方式) · [输入与输出](#输入与输出) · [命令行参考](#命令行参考) · [适用范围与限制](#适用范围与限制) · [开发与验证](#开发与验证)
+
 ## 为什么使用 WheelAwayCheck
 
 用 WheelAwayCheck 检查它自己的 wheel。第一项要求返回版本号，第二项故意传入无效参数并期望退出码 `2`。两次实际退出码都符合约定时，整组检查就通过。
@@ -33,7 +31,7 @@ PASS  matched=2  total=2
 - 打包配置变更后，声明的命令行入口消失。
 - 进程以零退出，却没有输出下游脚本要求的文本。
 
-![符合预期的命令错误也算通过](assets/concept.zh-CN.svg)
+![第二条命令应当退出 2，并在标准错误中提到 --cases。](assets/concept.zh-CN.svg)
 
 ## 快速开始
 
@@ -48,7 +46,7 @@ python -m build
 wheelawaycheck dist/wheelawaycheck-0.1.0-py3-none-any.whl --cases examples/self-test.json --summary
 ```
 
-![实测命令行输出与退出码 · WheelAwayCheck](assets/demo.zh-CN.svg)
+![检查器通过两个用例，拒绝错误退出码预期，并通过标准错误诊断用例。](assets/demo.zh-CN.svg)
 
 原始示例见[集成记录](examples/integration-receipt.json)。
 

@@ -1,18 +1,12 @@
-<p align="center">
-  <img src="assets/banner.svg" alt="WheelAwayCheck · Packaging  /  Wheel smoke tests" width="960">
-</p>
+<p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="examples/">Examples</a> · <a href="tests/">Tests</a></p>
+
+<p align="center"><img src="assets/banner.svg" alt="A wheel moves from the build directory to a temporary environment without dependencies." width="960"></p>
 
 <h1 align="center">WheelAwayCheck</h1>
 
-<p align="center"><strong>Can the installed command run outside the checkout?</strong></p>
+<p align="center"><strong>Check the installed command, including the errors your users should see.</strong></p>
 
-<p align="center"><img src="assets/badges.svg" alt="Python 3.11+ · Dependencies 0 · Version 0.1.0 · Ruff 0.17.8 · License 0BSD" width="629"></p>
-
-<p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="examples/">Examples</a> · <a href="tests/">Tests</a></p>
-
-[Quick start](#quick-start) · [Integration](#integration) · [Data contract](#data-contract) · [CLI reference](#cli-reference) · [Scope and limits](#scope-and-limits) · [Development and verification](#development-and-verification)
-
-**One minute with `build` installed** · Check the version and an expected CLI error against a fresh install. The [second case](examples/diagnostics.json) requires both exit `2` and a diagnostic mentioning `--cases` on stderr.
+**One minute with `build` installed** · Install the wheel in a temporary environment and check the version. The [second case](examples/diagnostics.json) passes only when the command exits `2` and mentions `--cases` on stderr.
 
 ```bash
 python -m build
@@ -25,6 +19,10 @@ PASS  matched=2  total=2
 
 The last line is the checker’s verdict. Only use trusted wheels. The temporary environment installs the wheel without its dependencies.
 
+<p align="center"><img src="assets/badges.svg" alt="Python 3.11+ · Dependencies 0 · Version 0.1.0 · Ruff 0.17.8 · License 0BSD" width="635"></p>
+
+[Quick start](#quick-start) · [Integration](#integration) · [Data contract](#data-contract) · [CLI reference](#cli-reference) · [Scope and limits](#scope-and-limits) · [Development and verification](#development-and-verification)
+
 ## Why WheelAwayCheck?
 
 Use WheelAwayCheck to test its own wheel. The first case expects a version response. The second intentionally passes an invalid option and expects exit `2`. Both cases succeed when their actual exits match.
@@ -33,7 +31,7 @@ Use WheelAwayCheck to test its own wheel. The first case expects a version respo
 - A packaging edit drops the declared console entry.
 - The process exits zero but omits the text promised to downstream scripts.
 
-![An expected command error can pass a smoke test](assets/concept.svg)
+![The second command is expected to exit with 2 and mention --cases on stderr.](assets/concept.svg)
 
 ## Quick start
 
@@ -48,7 +46,7 @@ python -m build
 wheelawaycheck dist/wheelawaycheck-0.1.0-py3-none-any.whl --cases examples/self-test.json --summary
 ```
 
-![Recorded CLI output and exit codes for WheelAwayCheck](assets/demo.svg)
+![The checker accepts two cases, rejects an incorrect expected exit and matches the diagnostic examples.](assets/demo.svg)
 
 See the [integration receipt](examples/integration-receipt.json) for the original example.
 
