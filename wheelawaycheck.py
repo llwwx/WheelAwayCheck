@@ -54,8 +54,39 @@ def _validate_cases(cases, entry_points):
             or not isinstance(c.get("stdout_contains", ""), str)
         ):
             raise ValueError(f"case {index}: invalid argv, exit or stdout_contains")
+        for field in ("stdin", "stderr_contains"):
+            if field in c and not isinstance(c[field], str):
+                raise ValueError(f"case {index}: {field} must be text")
+        if "stdout_json" in c:
+            try:
+                _canonical(c["stdout_json"])
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"case {index}: invalid stdout_json") from exc
         if args[0] not in entry_points:
             raise ValueError(f"case {index}: not an entry point declared by wheel: {args[0]}")
+
+
+def _canonical(value):
+    return json.dumps(value, sort_keys=True, allow_nan=False, separators=(",", ":"))
+
+
+def _mismatches(case, process):
+    failed = []
+    if case["exit"] != process.returncode:
+        failed.append("exit")
+    for stream in ("stdout", "stderr"):
+        field = stream + "_contains"
+        if field in case and case[field] not in getattr(process, stream):
+            failed.append(field)
+    if "stdout_json" in case:
+        try:
+            actual = _canonical(_read_json(process.stdout))
+        except (ValueError, RecursionError):
+            failed.append("stdout_json")
+        else:
+            if actual != _canonical(case["stdout_json"]):
+                failed.append("stdout_json")
+    return failed
 
 
 def _child_env(bins):
@@ -99,7 +130,6 @@ def run(wheel, cases):
         results = []
         for c in cases:
             args = c["argv"]
-            expected = c["exit"]
             executable = bins / (args[0] + (".exe" if os.name == "nt" else ""))
             if not executable.is_file():
                 raise ValueError("entry point absent: " + args[0])
@@ -107,20 +137,23 @@ def run(wheel, cases):
                 [str(executable), *args[1:]],
                 cwd=work,
                 env=clean,
+                input=c.get("stdin", ""),
                 capture_output=True,
                 text=True,
                 encoding="utf8",
                 timeout=30,
             )
-            results.append(
-                {
-                    "argv": args,
-                    "exit": p.returncode,
-                    "ok": p.returncode == expected and c.get("stdout_contains", "") in p.stdout,
-                    "stdout": p.stdout,
-                    "stderr": p.stderr,
-                }
-            )
+            failed = _mismatches(c, p)
+            row = {
+                "argv": args,
+                "exit": p.returncode,
+                "ok": not failed,
+                "stdout": p.stdout,
+                "stderr": p.stderr,
+            }
+            if any(key in c for key in ("stdin", "stderr_contains", "stdout_json")):
+                row["mismatches"] = failed
+            results.append(row)
         return results
 
 

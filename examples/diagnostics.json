@@ -1,0 +1,18 @@
+[
+  {
+    "argv": [
+      "wheelawaycheck",
+      "--version"
+    ],
+    "exit": 0,
+    "stdout_contains": "0.1.0"
+  },
+  {
+    "argv": [
+      "wheelawaycheck",
+      "--invalid-option"
+    ],
+    "exit": 2,
+    "stderr_contains": "--cases"
+  }
+]

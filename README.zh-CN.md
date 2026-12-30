@@ -12,6 +12,19 @@
 
 [快速开始](#快速开始) · [集成方式](#集成方式) · [输入与输出](#输入与输出) · [命令行参考](#命令行参考) · [适用范围与限制](#适用范围与限制) · [开发与验证](#开发与验证)
 
+**一分钟自测，需安装 `build`** · 在全新环境中核验版本输出和命令行错误。[第二个用例](examples/diagnostics.json) 同时要求退出码为 `2`，且标准错误中提到 `--cases`。
+
+```bash
+python -m build
+python wheelawaycheck.py dist/wheelawaycheck-0.1.0-py3-none-any.whl --cases examples/diagnostics.json --summary
+```
+
+```text
+PASS  matched=2  total=2
+```
+
+最后一行是检查结果。只运行可信 wheel。临时环境只安装目标 wheel，不安装其依赖。
+
 ## 为什么使用 WheelAwayCheck
 
 用 WheelAwayCheck 检查它自己的 wheel。第一项要求返回版本号，第二项故意传入无效参数并期望退出码 `2`。两次实际退出码都符合约定时，整组检查就通过。
@@ -41,7 +54,7 @@ wheelawaycheck dist/wheelawaycheck-0.1.0-py3-none-any.whl --cases examples/self-
 
 ## 集成方式
 
-在安装前依据目标 wheel 声明的控制台或 GUI 入口检查全部用例。新建临时环境，使用 `--no-index --no-deps` 安装，清理继承的 Python 与 pip 配置，再在单独工作目录中调用入口。逐项比较退出码与可选的标准输出片段。
+在安装前依据目标 wheel 声明的控制台或 GUI 入口检查全部用例。新建临时环境，使用 `--no-index --no-deps` 安装，清理继承的 Python 与 pip 配置，再在单独工作目录中调用入口。逐项比较退出码、指定的输出片段及可选的 JSON 结果。
 
 ```python
 from pathlib import Path
@@ -73,6 +86,16 @@ assert all(r["ok"] for r in rows)
   run: python tools/check_release.py
 ```
 
+### 测试从管道读取输入的命令
+
+测试套件构建一个包含 `checked-echo` 的小型 wheel，并在源码目录外运行以下用例。
+
+```json
+[{"argv":["checked-echo"],"stdin":"树\n","exit":0,"stderr_contains":"diagnostic","stdout_json":{"line":"树"}}]
+```
+
+运行 `python -m unittest discover -s tests -p test_streams.py -v` 即可复现。用例接收指定的 UTF-8 文本，省略时直接收到输入结束信号。JSON 检查要求标准输出仅有一个值，忽略对象键顺序和格式空白，保留数组顺序，区分布尔、整数与浮点数。重复键、非有限数和格式错误均使该用例失败。使用新字段的用例会在 JSON 结果中列出 `mismatches`。
+
 ## 输入与输出
 
 | 字段 | 约束与含义 |
@@ -80,6 +103,8 @@ assert all(r["ok"] for r in rows)
 | `wheel` | 可信的本地 wheel，含唯一入口元数据文件。 |
 | `argv` | 非空字符串列表，第一项必须是这个 wheel 声明的入口名。 |
 | `exit, stdout_contains` | 必填整数退出码，以及可选的标准输出子串。 |
+| `stdin, stderr_contains` | 可选的输入文本与标准错误中应包含的片段。 |
+| `stdout_json` | 可选的 JSON 预期值，包括 `null`。全部断言均须通过。 |
 | `results` | 每项记录 `argv`、实际退出码 `exit`、布尔值 `ok`、`stdout` 和 `stderr`。 |
 
 ```json
